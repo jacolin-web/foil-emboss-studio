@@ -880,7 +880,7 @@ function loadPhotos(p){(p.photos||[]).forEach(async(m,i)=>{if(!m)return;try{cons
 const rack=$('#rack');let pieces=[],layoutPos={},examples=[],hung=[],swingId=null,loaded=false;
 const GR=2400,DAMP=.5,RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const EXP=[[.16,.26,-14],[.84,.3,11],[.82,.74,-9],[.18,.74,13]],EXPN=[[.2,.075,-12],[.8,.09,10],[.78,.925,-8],[.24,.915,12]];
-function cardBox(){const hm=$('#home'),cd=hm.querySelector('.card');if(!cd)return null;const a=hm.getBoundingClientRect(),b=cd.getBoundingClientRect();return{l:(b.left-a.left)/a.width,r:(b.right-a.left)/a.width,t:(b.top-a.top)/a.height,b:(b.bottom-a.top)/a.height}}
+function cardBox(){const hm=$('#home'),cd=hm.querySelector('.card');if(!cd||hm.hidden)return null;const a=hm.getBoundingClientRect(),b=cd.getBoundingClientRect();if(!a.width||!a.height||!b.width)return null;return{l:(b.left-a.left)/a.width,r:(b.right-a.left)/a.width,t:(b.top-a.top)/a.height,b:(b.bottom-a.top)/a.height}}
 function freeSpot(p,list){const used=(list||pieces.filter(q=>layoutPos[q.id]&&q.id!==p.id).map(q=>layoutPos[q.id])).filter(v=>v&&v.y!=null),cb=cardBox();let best=null,bs=-1e9;
   for(let i=0;i<80;i++){const x=.07+Math.random()*.86,y=.1+Math.random()*.8;let sc=used.length?Math.min(...used.map(u=>Math.hypot((u.x-x)*1.6,u.y-y))):.5;
     if(cb&&x>cb.l-.06&&x<cb.r+.06&&y>cb.t-.08&&y<cb.b+.08)sc-=1;if(sc>bs){bs=sc;best=[x,y]}}
@@ -892,7 +892,7 @@ function drawProps(){const box=$('#hprops');if(!box)return;const sv=(id,k)=>{con
     [paper(1,260),.27,.07,-8,1],[paper(3,200),.73,.95,14,1],[paper(2,160),.97,.5,-16,1],[paper(3,210),.04,.95,8,1],[paper(2,150),.6,.04,24,1],[paper(1,220),.37,.97,-12,1]];
   box.innerHTML=items.map(([h,x,y,r,k])=>`<div class="hprop" style="left:${x*100}%;top:${y*100}%;transform:translate(-50%,-50%) rotate(${r}deg) scale(${k})">${h}</div>`).join('')}
 function renderHome(){if($('#home').hidden)return;if(loaded&&!pieces.length)ensureExamples();const Ws=$('#home').clientWidth,Hs=$('#home').clientHeight;drawProps();rack.innerHTML='';hung=[];
-  if(pieces.length){let fixed=false;const seen=[];pieces.slice().sort((a,b)=>a.t-b.t).forEach(p=>{const lp=layoutPos[p.id];if(!lp||lp.y==null||seen.some(s=>Math.hypot((s.x-lp.x)*1.6,s.y-lp.y)<.06)){layoutPos[p.id]=freeSpot(p,seen);fixed=true}seen.push(layoutPos[p.id])});if(fixed&&loaded)saveLayout()}
+  if(pieces.length){let fixed=false;const seen=[],cb=cardBox(),under=v=>cb&&v.x>cb.l&&v.x<cb.r&&v.y>cb.t&&v.y<cb.b;pieces.slice().sort((a,b)=>a.t-b.t).forEach(p=>{const lp=layoutPos[p.id];if(!lp||lp.y==null||!isFinite(lp.x)||!isFinite(lp.y)||under(lp)||seen.some(s=>Math.hypot((s.x-lp.x)*1.6,s.y-lp.y)<.06)){layoutPos[p.id]=freeSpot(p,seen);fixed=true}seen.push(layoutPos[p.id])});if(fixed&&loaded)saveLayout()}
   const list=pieces.length?pieces.slice().sort((a,b)=>a.t-b.t):examples;
   $('#hnote').textContent=!loaded?'Loading your pieces…':pieces.length?`Drag a piece to move it around the table, or tap it to open.${Store.col?'':' Saved in this browser.'}`:examples.length?'The pieces on the table are examples. Yours will show up here once you save.':'';
   const nar=Ws<700,EX=nar?EXPN:EXP;list.forEach((p,ix)=>{const o=p.kind==='o',hD=(o?clamp(innerHeight*.18,96,150):clamp(innerHeight*.22,110,175))*(nar?.62:1),s=hD/p.H,w=p.W*s,
