@@ -747,20 +747,21 @@ document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&!$('#table').
 let FP=null,F=null,tilt={x:0,y:0},photos=[],fromTable=false,fc=null,pc=null,tw=null,target=-1,DL=null,shadeQ=0;
 const fh=$('#fh'),fscene=$('#fscene');
 const rotV=(v,ry,rx)=>{let[x,y,z]=v,c=Math.cos(ry),s=Math.sin(ry);[x,z]=[x*c+z*s,-x*s+z*c];c=Math.cos(rx);s=Math.sin(rx);[y,z]=[y*c-z*s,y*s+z*c];return[x,y,z]};
-function cleanWins(){if(!T||kind!=='f')return;const{W,H}=T,sc=4,w=Math.ceil(W/sc),h=Math.ceil(H/sc),m=mk(w,h).getContext('2d',{willReadFrequently:true});m.drawImage(cut,0,0,w,h);const md=m.getImageData(0,0,w,h).data,sets=[];
-  for(const p of wins){const c=mk(w,h).getContext('2d',{willReadFrequently:true});c.fillStyle='#fff';c.beginPath();addPoly(c,p.map(q=>[q[0]/sc,q[1]/sc]));c.fill();const d=c.getImageData(0,0,w,h).data,ids=new Set();let hole=0;for(let i=0;i<w*h;i++)if(d[i*4+3]>127){ids.add(i);if(md[i*4+3]<128)hole++}sets.push({p,ids,n:ids.size,hole})}
-  const keep=[];for(const S of sets){if(!S.n||S.hole/S.n<.5)continue;let dup=-1;for(let k=0;k<keep.length;k++){const K=keep[k],a=S.n<K.n?S:K,b=a===S?K:S;let ov=0;for(const i of a.ids)if(b.ids.has(i))ov++;if(ov>a.n*.5){dup=k;break}}if(dup<0)keep.push(S);else if(S.n>keep[dup].n)keep[dup]=S}
+function cleanWins(){if(!T||kind!=='f')return;const{W,H}=T,sc=4,w=Math.ceil(W/sc),h=Math.ceil(H/sc),m=mk(w,h).getContext('2d',{willReadFrequently:true});m.drawImage(cut,0,0,w,h);const md=m.getImageData(0,0,w,h).data;
   const lab=new Int32Array(w*h),qq=new Int32Array(w*h),solid=i=>md[i*4+3]>=128;let qh=0,qt=0;
   const push=i=>{if(!lab[i]&&!solid(i)){lab[i]=-1;qq[qt++]=i}};for(let x=0;x<w;x++){push(x);push((h-1)*w+x)}for(let y=0;y<h;y++){push(y*w);push(y*w+w-1)}
   while(qh<qt){const i=qq[qh++],x=i%w,y=(i/w)|0;if(x>0)push(i-1);if(x<w-1)push(i+1);if(y>0)push(i-w);if(y<h-1)push(i+w)}
-  let id=0;for(let i0=0;i0<w*h;i0++){if(lab[i0]||solid(i0))continue;id++;qh=qt=0;lab[i0]=id;qq[qt++]=i0;let sx=0,sy=0;
+  const comps=[null];let id=0;for(let i0=0;i0<w*h;i0++){if(lab[i0]||solid(i0))continue;id++;qh=qt=0;lab[i0]=id;qq[qt++]=i0;let sx=0,sy=0;
     while(qh<qt){const i=qq[qh++],x=i%w,y=(i/w)|0;sx+=x;sy+=y;for(const j of [x>0?i-1:-1,x<w-1?i+1:-1,y>0?i-w:-1,y<h-1?i+w:-1])if(j>=0&&!lab[j]&&!solid(j)){lab[j]=id;qq[qt++]=j}}
-    const n=qt;if(n*sc*sc<900)continue;let cov=false;for(const K of keep){let ov=0;for(let k=0;k<n;k++)if(K.ids.has(qq[k]))ov++;if(ov>n*.5){cov=true;break}}if(cov)continue;
-    const cx=sx/n,cy=sy/n,poly=[];for(let a=0;a<72;a++){const t=a/72*TAU,dx=Math.cos(t),dy=Math.sin(t);let r=0,last=0,miss=0;
-      while(miss<3&&r<w+h){r+=.5;const x=Math.round(cx+dx*r),y=Math.round(cy+dy*r);if(x<0||y<0||x>=w||y>=h)break;if(lab[y*w+x]===id){last=r;miss=0}else miss++}
-      poly.push([(cx+dx*(last+.5))*sc,(cy+dy*(last+.5))*sc])}
-    keep.push({p:poly,n,ids:new Set(qq.subarray(0,n))})}
-  wins=keep.map(S=>S.p)}
+    comps.push({id,n:qt,cx:sx/qt,cy:sy/qt,ok:qt*sc*sc>=900,poly:null,score:0,ord:1e9})}
+  wins.forEach((p,k)=>{const c=mk(w,h).getContext('2d',{willReadFrequently:true});c.fillStyle='#fff';c.beginPath();addPoly(c,p.map(q=>[q[0]/sc,q[1]/sc]));c.fill();const d=c.getImageData(0,0,w,h).data,cnt=new Map();let n=0;
+    for(let i=0;i<w*h;i++)if(d[i*4+3]>127){n++;const l=lab[i];if(l>0)cnt.set(l,(cnt.get(l)||0)+1)}
+    let best=0,bc=0;cnt.forEach((v,l)=>{if(v>bc){bc=v;best=l}});const C=comps[best];
+    if(C&&C.ok&&bc>=C.n*.5&&bc>=n*.6&&bc/n>C.score){C.poly=p;C.score=bc/n;C.ord=Math.min(C.ord,k)}});
+  const out=comps.filter(C=>C&&C.ok).sort((a,b)=>a.ord-b.ord||a.id-b.id);
+  wins=out.map(C=>{if(C.poly)return C.poly;const poly=[];for(let a=0;a<72;a++){const t=a/72*TAU,dx=Math.cos(t),dy=Math.sin(t);let r=0,last=0,miss=0;
+      while(miss<3&&r<w+h){r+=.5;const x=Math.round(C.cx+dx*r),y=Math.round(C.cy+dy*r);if(x<0||y<0||x>=w||y>=h)break;if(lab[y*w+x]===C.id){last=r;miss=0}else miss++}
+      poly.push([(C.cx+dx*(last+.5))*sc,(C.cy+dy*(last+.5))*sc])}return poly})}
 function finishFromTable(){flush();cleanWins();if(kind==='f'&&!wins.length){toast('Cut a window for your photo first: pick a frame guide, or use the Window tool.');return}
   const{W,H}=T,d=hx.getImageData(0,0,W,H).data,S={W,H,M:T.M.slice(),base:T.base,G:T.G,Hm:new Float32Array(W*H)};
   for(let i=0;i<W*H;i++)S.Hm[i]=S.base[i]+((S.M[i]?d[i*4]:128)/255-.5)*DEPTH;
