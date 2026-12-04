@@ -222,6 +222,10 @@ input[type=range]{width:100%;accent-color:var(--ink);height:28px;margin:0}
 @media (max-width:860px){.mat{min-height:600px!important}}
 @media (max-width:559px){.mat{min-height:500px!important}}
 </style>
+<script>
+  window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+</script>
+<script defer src="/_vercel/insights/script.js"></script>
 </head>
 <body>
 <main id="app">
@@ -510,9 +514,9 @@ function drawSwag(svg,Ws){let seed=7;const r=()=>(seed=seed*16807%2147483647)/21
 /* ---------- table ---------- */
 const cv=$('#cv'),sh=$('#sh'),ov=$('#ov'),cx=cv.getContext('2d'),ox=ov.getContext('2d');
 let T=null,hc,hx,cut,ring=null,wins=[],undo=[],redo=[],worked=false,edit=null,guides={outer:null,wins:[]},gShape='rect',gTarget='win',gPrev=null;
-let tool='line',stampKind='star',raise=true,R=4,P=.7,flipped=false;
-function doFlip(){const pl=$('#pile');pl.classList.add('mid');setTimeout(()=>{flipped=!flipped;pl.classList.toggle('flipped',flipped);pl.classList.remove('mid');full();syncTray();toast(flipped?'Working on the back. Lines you raise here press in on the front.':'Back to the front of the sheet.')},matchMedia('(prefers-reduced-motion: reduce)').matches?0:180)}
-function newSheet(dims,rect){if(typeof setZoom==='function'&&Z>1)setZoom(1);flipped=false;$('#pile').classList.remove('flipped','mid');const[W,H]=dims||SIZES[size];T={W,H};cv.width=sh.width=ov.width=W;cv.height=sh.height=ov.height=H;{const k_=document.getElementById('sk');if(k_){k_.width=W;k_.height=H}}
+let pendCut=null;let tool='line',stampKind='star',raise=true,R=4,P=.7,flipped=false;
+function doFlip(){if(pendCut){pendCut=null;drawOv()}const pl=$('#pile');pl.classList.add('mid');setTimeout(()=>{flipped=!flipped;pl.classList.toggle('flipped',flipped);pl.classList.remove('mid');full();syncTray();toast(flipped?'Working on the back. Lines you raise here press in on the front.':'Back to the front of the sheet.')},matchMedia('(prefers-reduced-motion: reduce)').matches?0:180)}
+function newSheet(dims,rect){pendCut=null;if(typeof setZoom==='function'&&Z>1)setZoom(1);flipped=false;$('#pile').classList.remove('flipped','mid');const[W,H]=dims||SIZES[size];T={W,H};cv.width=sh.width=ov.width=W;cv.height=sh.height=ov.height=H;{const k_=document.getElementById('sk');if(k_){k_.width=W;k_.height=H}}
   hc=mk(W,H);hx=hc.getContext('2d',{willReadFrequently:true});hx.fillStyle='#808080';hx.fillRect(0,0,W,H);
   cut=mk(W,H);const c=cut.getContext('2d');c.fillStyle='#fff';const m=rect||(kind==='o'?[30,44,W-30,H-24]:[24,24,W-24,H-24]);
   c.beginPath();c.roundRect?c.roundRect(m[0],m[1],m[2]-m[0],m[3]-m[1],6):c.rect(m[0],m[1],m[2]-m[0],m[3]-m[1]);c.fill();
@@ -545,24 +549,36 @@ function applyCut(polys,mode,holes,rg,anim){snapUndo();const snap=mk(T.W,T.H);sn
   else wins.push(...polys);wins.push(...holes);
   const mc=rebuild();if(anim){const x=snap.getContext('2d');x.globalCompositeOperation='destination-out';x.drawImage(mc,0,0);snap.className='scrap';if(Z>1)snap.style.cssText=`width:${cv.style.width};height:${cv.style.height};max-width:none;max-height:none`;$('#pile').append(snap);setTimeout(()=>snap.remove(),1100)}
   drawOv();hint()}
-function scissorsCut(pts){const{W,H}=T;let P=pts.slice(),closed=false;const A=P[0],B=P[P.length-1];
-  if(P.length>8&&Math.hypot(A[0]-B[0],A[1]-B[1])<34){P.push(A);closed=true}
-  else{const ext=(p,q)=>{const dx=p[0]-q[0],dy=p[1]-q[1],l=Math.hypot(dx,dy)||1;return[p[0]+dx/l*30,p[1]+dy/l*30]};const k=Math.min(4,P.length-1);P.unshift(ext(P[0],P[k]));P.push(ext(P[P.length-1],P[P.length-1-k]))}
-  const tmp=mk(W,H),x=tmp.getContext('2d');x.drawImage(cut,0,0);x.globalCompositeOperation='destination-out';x.lineWidth=3;x.lineCap=x.lineJoin='round';x.beginPath();P.forEach(([a,b],i)=>i?x.lineTo(a,b):x.moveTo(a,b));x.stroke();
-  const img=x.getImageData(0,0,W,H),d=img.data,N=W*H,lab=new Int32Array(N),sizes=[0],st=[],firsts=[0];let n=0;
+function scisLabels(P){const{W,H}=T,tmp=mk(W,H),x=tmp.getContext('2d');x.drawImage(cut,0,0);x.globalCompositeOperation='destination-out';x.lineWidth=3;x.lineCap=x.lineJoin='round';x.beginPath();P.forEach(([a,b],i)=>i?x.lineTo(a,b):x.moveTo(a,b));x.stroke();
+  const img=x.getImageData(0,0,W,H),d=img.data,N=W*H,lab=new Int32Array(N),sizes=[0],firsts=[0];let n=0;const st=[];
   for(let i=0;i<N;i++){if(lab[i]||d[i*4+3]<128)continue;n++;let c=0;lab[i]=n;firsts[n]=i;st.push(i);
     while(st.length){const j=st.pop();c++;const y=(j/W)|0,xx=j-y*W;
       if(xx>0&&!lab[j-1]&&d[(j-1)*4+3]>=128){lab[j-1]=n;st.push(j-1)}if(xx<W-1&&!lab[j+1]&&d[(j+1)*4+3]>=128){lab[j+1]=n;st.push(j+1)}
       if(y>0&&!lab[j-W]&&d[(j-W)*4+3]>=128){lab[j-W]=n;st.push(j-W)}if(y<H-1&&!lab[j+W]&&d[(j+W)*4+3]>=128){lab[j+W]=n;st.push(j+W)}}sizes.push(c)}
-  const big=sizes.filter(c=>c>40).length;if(big<2){drawOv();toast(closed?'Close the loop fully to cut a piece out.':'Cut all the way across the foil to trim a piece off.');return}
-  let keep=1;for(let i=2;i<=n;i++)if(sizes[i]>sizes[keep])keep=i;
-  if(closed&&kind==='o'){const pth=new Path2D();addPoly(pth,P);const tc=mk(1,1).getContext('2d');let best=0;for(let i=1;i<=n;i++){if(sizes[i]<=40)continue;const j=firsts[i],py=(j/W)|0,px=j-py*W;if(tc.isPointInPath(pth,px+.5,py+.5)&&(!best||sizes[i]>sizes[best]))best=i}if(best)keep=best}
-  snapUndo();const snap=mk(W,H);snap.getContext('2d').drawImage(cv,0,0);
-  for(let i=0;i<N;i++){const y=(i/W)|0,xx=i-y*W,ok=lab[i]===keep||(!lab[i]&&((xx>0&&lab[i-1]===keep)||(xx<W-1&&lab[i+1]===keep)||(y>0&&lab[i-W]===keep)||(y<H-1&&lab[i+W]===keep)));
-    d[i*4]=d[i*4+1]=d[i*4+2]=255;if(!ok)d[i*4+3]=0}
+  return{img,d,lab,sizes,firsts,n}}
+function closeRoute(P){const{W,H}=T,a=P[0],b=P[P.length-1],cd=cut.getContext('2d'),off=q=>q[0]<0||q[1]<0||q[0]>=W||q[1]>=H||cd.getImageData(Math.floor(q[0]),Math.floor(q[1]),1,1).data[3]<128;
+  if(P.length<3||Math.hypot(a[0]-b[0],a[1]-b[1])<34||!off(a)||!off(b))return[];
+  const m=24,x0=-m,y0=-m,x1=W+m,y1=H+m,pw=x1-x0,ph=y1-y0,L=2*(pw+ph),md=t=>((t%L)+L)%L;
+  const proj=q=>{const d=[q[1]-y0,x1-q[0],y1-q[1],q[0]-x0],k=d.indexOf(Math.min(...d));return k===0?q[0]-x0:k===1?pw+q[1]-y0:k===2?pw+ph+x1-q[0]:2*pw+ph+y1-q[1]};
+  const at=t=>{t=md(t);if(t<pw)return[x0+t,y0];t-=pw;if(t<ph)return[x1,y0+t];t-=ph;if(t<pw)return[x1-t,y1];t-=pw;return[x0,y1-t]};
+  const tb=proj(b),ta=proj(a),f=md(ta-tb),dir=f<=L/2?1:-1,len=dir>0?f:L-f;
+  return[at(tb),...[0,pw,pw+ph,2*pw+ph].map(c=>({c,d:dir>0?md(c-tb):md(tb-c)})).filter(o=>o.d>0&&o.d<len).sort((p,q)=>p.d-q.d).map(o=>at(o.c)),at(ta)]}
+function scissorsCut(pts){let P=pts.slice(),closed=false;const A=P[0],rt=closeRoute(P),Q=P.concat(rt);
+  let ar=0,pl=0;for(let i=0;i<Q.length;i++){const q=Q[i],r=Q[(i+1)%Q.length];ar+=q[0]*r[1]-r[0]*q[1];pl+=Math.hypot(r[0]-q[0],r[1]-q[1])}ar=Math.abs(ar)/2;
+  if(P.length>2&&ar>300&&4*Math.PI*ar/(pl*pl)>=.08){P=Q;P.push(A);closed=true}
+  else{const ext=(p,q)=>{const dx=p[0]-q[0],dy=p[1]-q[1],l=Math.hypot(dx,dy)||1;return[p[0]+dx/l*30,p[1]+dy/l*30]};const k=Math.min(4,P.length-1);P.unshift(ext(P[0],P[k]));P.push(ext(P[P.length-1],P[P.length-1-k]))}
+  const{sizes}=scisLabels(P);if(sizes.filter(c=>c>40).length<2){pendCut=null;drawOv();hint();toast(closed?'Close the loop fully to cut a piece out.':'Cut all the way across the foil to trim a piece off.');return}
+  pendCut={P,closed};drawOv();hint();toast(closed?'Now tap inside or outside the selection to cut.':'Now tap the part you want to cut away.')}
+function applyScissors(tx,ty){const pc=pendCut;if(!pc)return;const{W,H}=T,{P,closed}=pc,{img,d,lab,sizes,firsts,n}=scisLabels(P),N=W*H;
+  let rm=0;const X=Math.round(tx),Y=Math.round(ty);for(let r=0;r<=10&&!rm;r++)for(let dy=-r;dy<=r&&!rm;dy++)for(let dx=-r;dx<=r;dx++){const xx=X+dx,yy=Y+dy;if(xx<0||yy<0||xx>=W||yy>=H)continue;const l=lab[yy*W+xx];if(l&&sizes[l]>40){rm=l;break}}
+  if(!rm){toast('Tap on the foil to pick the part to cut away.');return}
+  const gone=new Uint8Array(n+1);let inside=false;gone[rm]=1;
+  if(closed){const t=mk(1,1).getContext('2d'),path=new Path2D();addPoly(path,P);const side=l=>{const j=firsts[l],py=(j/W)|0,px=j-py*W;return t.isPointInPath(path,px+.5,py+.5)};inside=side(rm);for(let l=1;l<=n;l++)if(sizes[l]>40&&side(l)===inside)gone[l]=1}
+  pendCut=null;snapUndo();const snap=mk(W,H);snap.getContext('2d').drawImage(cv,0,0);const od=cut.getContext('2d').getImageData(0,0,W,H).data,kp=l=>l>0&&!gone[l]&&sizes[l]>40,gn=l=>l>0&&(gone[l]||sizes[l]<=40);
+  for(let i=0;i<N;i++){const y=(i/W)|0,xx=i-y*W,nb=[xx>0?lab[i-1]:0,xx<W-1?lab[i+1]:0,y>0?lab[i-W]:0,y<H-1?lab[i+W]:0],ok=kp(lab[i])||(!lab[i]&&nb.some(kp));
+    d[i*4]=d[i*4+1]=d[i*4+2]=255;if(!ok)d[i*4+3]=0;else if(!lab[i]&&!nb.some(gn))d[i*4+3]=od[i*4+3]}
   cut.getContext('2d').putImageData(img,0,0);
-  if(closed){const t=mk(1,1).getContext('2d'),path=new Path2D();addPoly(path,P);const cx2=P.reduce((s,q)=>s+q[0],0)/P.length,cy2=P.reduce((s,q)=>s+q[1],0)/P.length,ci=(Math.round(cy2)*W+Math.round(cx2));
-    if(lab[ci]!==keep&&t.isPointInPath(path,cx2,cy2)&&kind==='f')wins.push(P.slice(0,-1))}
+  if(closed&&kind==='f'&&inside)wins.push(P.slice(0,-1))
   if(kind==='o')ring=autoTop();
   const mc=rebuild();const sx=snap.getContext('2d');sx.globalCompositeOperation='destination-out';sx.drawImage(mc,0,0);snap.className='scrap';if(Z>1)snap.style.cssText=`width:${cv.style.width};height:${cv.style.height};max-width:none;max-height:none`;$('#pile').append(snap);setTimeout(()=>snap.remove(),1100);drawOv();hint()}
 function dt1(f,n,o){const v=new Int32Array(n),z=new Float64Array(n+1);let k=0;v[0]=0;z[0]=-1e30;z[1]=1e30;
@@ -599,6 +615,8 @@ function drawOv(){ox.clearRect(0,0,ov.width,ov.height);const stroke=(polys,col,d
   if(guides.outer)stroke([guides.outer],'#111',[9,7],2);if(guides.wins.length)stroke(guides.wins,'#666',[9,7],2);
   if(gPrev&&gPrev.length>1){ox.beginPath();gPrev.forEach(([a,b],i)=>i?ox.lineTo(a,b):ox.moveTo(a,b));if(gShape!=='free')ox.closePath();ox.setLineDash([6,5]);ox.lineWidth=2;ox.strokeStyle=gTarget==='outer'?'#111':'#666';ox.stroke()}
   if(cutPts&&cutPts.length>1){ox.beginPath();cutPts.forEach(([a,b],i)=>i?ox.lineTo(a,b):ox.moveTo(a,b));ox.setLineDash([]);ox.lineWidth=4.5;ox.strokeStyle='rgba(255,255,255,.7)';ox.stroke();ox.setLineDash(snapped?[]:[10,6]);ox.lineWidth=snapped?3:2.5;ox.strokeStyle='#000';ox.stroke()}
+  if(cutPts&&cutPts.length>2&&!snapped){const a=cutPts[cutPts.length-1],b=cutPts[0],rt=closeRoute(cutPts);ox.beginPath();cutPts.concat(rt).forEach(([x,y],i)=>i?ox.lineTo(x,y):ox.moveTo(x,y));ox.closePath();ox.fillStyle='rgba(0,0,0,.06)';ox.fill();ox.beginPath();ox.moveTo(a[0],a[1]);rt.forEach(([x,y])=>ox.lineTo(x,y));ox.lineTo(b[0],b[1]);ox.setLineDash([4,6]);ox.lineWidth=1.5;ox.strokeStyle='rgba(0,0,0,.45)';ox.stroke()}
+  if(pendCut&&!cutPts){if(pendCut.closed){ox.beginPath();addPoly(ox,pendCut.P);ox.fillStyle='rgba(0,0,0,.12)';ox.fill()}ox.beginPath();pendCut.P.forEach(([a,b],i)=>i?ox.lineTo(a,b):ox.moveTo(a,b));ox.setLineDash([]);ox.lineWidth=4.5;ox.strokeStyle='rgba(255,255,255,.7)';ox.stroke();ox.setLineDash([10,6]);ox.lineWidth=2.5;ox.strokeStyle='#000';ox.stroke()}
   ox.setLineDash([])}
 
 /* tooling */
@@ -668,9 +686,10 @@ function endPtr(e){if(skDraw){skDraw=null;return}if(rd){rd=null;$('#pile').style
     if(!p||p.length<4||Math.abs(a)/2<600){drawOv();toast(gShape==='free'?'Draw a closed loop to mark a guide.':'Drag a bit further to mark a guide.');return}
     if(gTarget==='outer')guides.outer=p;else guides.wins.push(p);syncTray();drawOv();return}
   clearTimeout(snapT);if(!cutPts)return;const p=cutPts;cutPts=null;const wasSnap=snapped;snapped=false;hint();let a=0;for(let i=0;i<p.length;i++){const q=p[i],r=p[(i+1)%p.length];a+=q[0]*r[1]-r[0]*q[1]}
+  if(pendCut&&!wasSnap&&p.every(q=>Math.hypot(q[0]-p[0][0],q[1]-p[0][1])<10)){applyScissors(p[0][0],p[0][1]);return}
   if(p.length<2||(wasSnap&&p.length===2&&Math.hypot(p[1][0]-p[0][0],p[1][1]-p[0][1])<8)){drawOv();return}scissorsCut(p)}
 cv.addEventListener('pointerup',endPtr);cv.addEventListener('pointercancel',endPtr);
-function restoreState(u){const d=((u.r||0)-rotQ+4)%4;if(d){turnPts(d);rotQ=u.r||0}if(u.h.width!==T.W||u.h.height!==T.H||cv.width!==u.h.width)sheetSize(u.h.width,u.h.height);else T={W:u.h.width,H:u.h.height};hx.putImageData(u.h,0,0);cut.getContext('2d').putImageData(u.c,0,0);wins=u.wins;ring=u.ring;rebuild();drawOv()}
+function restoreState(u){pendCut=null;const d=((u.r||0)-rotQ+4)%4;if(d){turnPts(d);rotQ=u.r||0}if(u.h.width!==T.W||u.h.height!==T.H||cv.width!==u.h.width)sheetSize(u.h.width,u.h.height);else T={W:u.h.width,H:u.h.height};hx.putImageData(u.h,0,0);cut.getContext('2d').putImageData(u.c,0,0);wins=u.wins;ring=u.ring;rebuild();drawOv()}
 function doUndo(){if(!undo.length)return;redo.push(snapState());restoreState(undo.pop());urSync()}
 function doRedo(){if(!redo.length)return;undo.push(snapState());restoreState(redo.pop());urSync()}
 
@@ -679,9 +698,9 @@ function icon(s){const[W,H]=CAN[s.k],step=Math.max(1,Math.ceil(s.P[0].length/300
   if(s.rg)d+=`M${s.rg[0]-17} ${s.rg[1]}a17 17 0 1 0 34 0a17 17 0 1 0 -34 0Z`;
   s.Wn.forEach(w=>{d+='M'+w.filter((_,i)=>i%2==0).map(q=>f(q[0])+' '+f(q[1])).join('L')+'Z'});
   return`<svg viewBox="0 0 ${W} ${H}" aria-hidden="true"><path fill-rule="${s.Wn.length?'evenodd':'nonzero'}" d="${d}"/></svg>`}
-function hint(){$('#mhint').textContent=penSnap||snapped?'Snapped: keep dragging to aim or resize it, then let go.':tool==='sketch'?(skErase?'Eraser: drag over pencil marks to erase them. Tap Pencil again to sketch.':'Pencil: sketch on the foil. Marks don\'t emboss and stay off the finished piece. Tap Pencil again for the eraser.'):tool==='rotate'?(ang?'Rotate: drag on the foil to turn it. Tap Rotate again to straighten it.':'Rotate: drag on the foil to turn it to any angle, like turning paper on a desk.'):tool==='corner'?'Corner punch: pick Round, Scallop or Ticket in the panel, then tap near a corner. Tip size sets how big.':panMode?'Move is on: drag to look around. Tap Move again to release it.':tool==='cut'?(kind==='f'?'Scissors: cut across an edge to trim it off, or draw a closed loop inside to cut a window. Pause mid-cut to snap to a line or shape.':'Scissors: draw around a shape to cut it out, or cut across to trim an edge. Pause mid-cut to snap to a line or shape.'):tool==='hole'?'Scissors: draw a loop around the window to cut out.':
+function hint(){$('#mhint').textContent=penSnap||snapped?'Snapped: keep dragging to aim or resize it, then let go.':tool==='sketch'?(skErase?'Eraser: drag over pencil marks to erase them. Tap Pencil again to sketch.':'Pencil: sketch on the foil. Marks don\'t emboss and stay off the finished piece. Tap Pencil again for the eraser.'):tool==='rotate'?(ang?'Rotate: drag on the foil to turn it. Tap Rotate again to straighten it.':'Rotate: drag on the foil to turn it to any angle, like turning paper on a desk.'):tool==='corner'?'Corner punch: pick Round, Scallop or Ticket in the panel, then tap near a corner. Tip size sets how big.':panMode?'Move is on: drag to look around. Tap Move again to release it.':tool==='cut'?(pendCut?(pendCut.closed?(kind==='f'?'Tap inside the selection to cut a window, or outside it to cut away everything around it.':'Tap outside the selection to cut your shape out, or inside it to cut that area away.'):'Tap the part you want to cut away, or draw a new cut.'):'Scissors: draw around an area to select it. It can run off the foil onto the mat. Then tap inside or outside it to cut.'):tool==='hole'?'Scissors: draw a loop around the window to cut out.':
   tool==='guide'?`Drag to mark ${gShape==='free'?'a freehand':gShape==='rect'?'a rectangle':'an oval'} guide for ${gTarget==='outer'?'the outer edge':'a window'}. Drag inside a guide to move it.`:kind==='o'?'Cut your shape with the scissors, then drag to emboss. Pause mid-stroke to snap to a line or shape.':'Drag across the foil to emboss it. Pause mid-stroke to snap to a line or shape.'}
-function syncTray(){urSync();{const s_=tool==='sketch',db=$('#dir').querySelectorAll('button');db[0].textContent=s_?'Draw':'Emboss';db[1].textContent=s_?'Erase':'Deboss';const lb=$('#embgrp>p.lab');if(lb)lb.textContent=s_?'Pencil':'Stylus';const eg_=$('#embgrp');eg_.classList.toggle('pencil',s_);const sl=eg_.querySelector('label[for=size]');if(sl&&sl.firstChild&&sl.firstChild.nodeType===3)sl.firstChild.nodeValue=s_?'Brush size ':'Tip size ';setOn($('#dir'),'up',s_?(skErase?0:1):(raise?1:0))}
+function syncTray(){urSync();if(pendCut&&tool!=='cut'&&tool!=='hole'){pendCut=null;drawOv()}{const s_=tool==='sketch',db=$('#dir').querySelectorAll('button');db[0].textContent=s_?'Draw':'Emboss';db[1].textContent=s_?'Erase':'Deboss';const lb=$('#embgrp>p.lab');if(lb)lb.textContent=s_?'Pencil':'Stylus';const eg_=$('#embgrp');eg_.classList.toggle('pencil',s_);const sl=eg_.querySelector('label[for=size]');if(sl&&sl.firstChild&&sl.firstChild.nodeType===3)sl.firstChild.nodeValue=s_?'Brush size ':'Tip size ';setOn($('#dir'),'up',s_?(skErase?0:1):(raise?1:0))}
   $('#pScis').classList.toggle('on',tool==='cut'||tool==='hole');$('#pCorner').classList.toggle('on',tool==='corner');$('#pFlip').classList.toggle('on',flipped);$('#pRot').classList.toggle('on',tool==='rotate');applyView();$('#flipLbl').textContent=flipped?'Back side':'Flip';$('#pPen').classList.toggle('on',tool==='line');{const ps=$('#pSketch');ps.classList.toggle('on',tool==='sketch');const er=tool==='sketch'&&skErase;if(ps.dataset.m!==String(er)){ps.dataset.m=er;ps.setAttribute('aria-label',er?'Eraser: erase pencil marks. Tap again to switch to the pencil':'Pencil: sketch on the foil. Tap again to switch to the eraser');ps.querySelector('svg').innerHTML=er?SKE:SKP;$('#skLbl').textContent=er?'Eraser':'Pencil'}}$('#pMag').classList.toggle('on',Z>1);$('#zMove').classList.toggle('on',panMode);$('#zMove').setAttribute('aria-pressed',panMode);
   $('#cornergrp').hidden=tool!=='corner';setOn($('#cstyle'),'cs',cStyle);$('#cutgrp').hidden=kind==='o';
   $('#guidebox').hidden=kind==='o';setOn($('#gshape'),'gs',tool==='guide'?gShape:'-');setOn($('#gtarget'),'gt',gTarget);$('#cutGuides').disabled=!guides.outer&&!guides.wins.length;$('#clearGuides').disabled=!guides.outer&&!guides.wins.length;
